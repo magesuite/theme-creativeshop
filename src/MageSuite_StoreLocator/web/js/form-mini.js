@@ -86,7 +86,9 @@ define([
                 width: searchField.outerWidth(),
             };
 
-            var dropdown = $('<ul role="listbox" class="' + this.options.searchListClass + '"></ul>');
+            var dropdown = $(
+                '<ul role="listbox" class="' + this.options.searchListClass + '"></ul>'
+            );
             var value = this.element.val();
 
             this.submitBtn.disabled = isEmpty(value);
@@ -111,7 +113,12 @@ define([
 
                             element.index = index;
 
-                            html = '<li class="' + _this.options.searchListItemClass + '"><span class="qs-option-name">' + highlightMatchesInString(element.description, [value]) + '</span></li>';
+                            html =
+                                '<li class="' +
+                                _this.options.searchListItemClass +
+                                '"><span class="qs-option-name">' +
+                                highlightMatchesInString(element.description, [value]) +
+                                '</span></li>';
                             dropdown.append(html);
                         });
 

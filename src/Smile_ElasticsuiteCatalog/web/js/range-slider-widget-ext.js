@@ -61,14 +61,8 @@ define(['jquery'], function ($) {
                 var key = event.key || event.keyCode;
 
                 if (event.type === 'blur' || key === 'Enter' || key === 13) {
-                    var from = this._getInputValue(
-                        this.options.fromInput,
-                        this.minValue
-                    );
-                    var to = this._getInputValue(
-                        this.options.toInput,
-                        this.maxValue
-                    );
+                    var from = this._getInputValue(this.options.fromInput, this.minValue);
+                    var to = this._getInputValue(this.options.toInput, this.maxValue);
 
                     if (!to) {
                         to = this.maxValue;
@@ -96,9 +90,7 @@ define(['jquery'], function ($) {
              * @param {number} fallbackValue
              */
             _getInputValue: function (inputSelector, fallbackValue) {
-                var value = this.parseStringToFloat(
-                    this.element.find(inputSelector).val()
-                );
+                var value = this.parseStringToFloat(this.element.find(inputSelector).val());
 
                 return isNaN(value) ? fallbackValue : value;
             },

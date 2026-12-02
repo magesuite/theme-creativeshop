@@ -41,9 +41,9 @@ define(['jquery', 'underscore'], function ($, _) {
                 );
 
                 // Do nothing if there is no query string or configred attributes
-                if (
-                    !(referrerQueryString.length && $.isArray(this.options.jsonConfig.attributes))
-                ) {
+                if (!(
+                    referrerQueryString.length && $.isArray(this.options.jsonConfig.attributes)
+                )) {
                     return;
                 }
 
