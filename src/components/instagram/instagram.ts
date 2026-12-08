@@ -108,6 +108,7 @@ export default class Instagram {
                 this.showConsentInfo();
             }
         } catch (error) {
+            // tslint:disable-next-line:no-console
             console.error('Error loading Instagram content: ', error);
         }
     }

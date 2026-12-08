@@ -11,9 +11,9 @@ $paginationInput.each(function () {
     new Pagination($(this));
 });
 
-$('.cs-limiter__pagination-number').on('click', function() {
-    var $limiter = $('.cs-limiter select');
-    var chosenVal = $(this).data('value');
+$('.cs-limiter__pagination-number').on('click', function () {
+    const $limiter = $('.cs-limiter select');
+    const chosenVal = $(this).data('value');
     if (/^([1-9]\d*|all)$/.test(chosenVal)) {
         $limiter.val(chosenVal).trigger('change');
     }

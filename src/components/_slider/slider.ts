@@ -297,11 +297,11 @@ export default class Slider {
 
         let rootMargin;
         const contentWidth: number =
-            parseInt(this.options.maxContentWidth) +
-            2 * parseInt(this.options.pageEdgeGutter);
+            parseInt(this.options.maxContentWidth, 10) +
+            2 * parseInt(this.options.pageEdgeGutter, 10);
 
-        //addional check if slider is indeed using use_whole_screen option as intended
-        //(sometimes silders have full width limited with css, but still have use_whole_screen option enabled globally)
+        // addional check if slider is indeed using use_whole_screen option as intended
+        // (sometimes silders have full width limited with css, but still have use_whole_screen option enabled globally)
         const container = this.slides[0].parentNode as HTMLElement;
         const containerStyle = window.getComputedStyle(container);
         const containerWidth =

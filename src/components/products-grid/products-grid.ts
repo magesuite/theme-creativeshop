@@ -20,6 +20,7 @@ export class ProductsGrid {
     ) {
         this.element = element;
         if (!this.element) {
+            // tslint:disable-next-line:no-console
             console.error('ProductsGrid: Element not found');
             return;
         }
