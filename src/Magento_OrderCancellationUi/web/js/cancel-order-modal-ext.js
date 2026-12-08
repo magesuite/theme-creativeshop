@@ -24,34 +24,32 @@ define([
      */
     return function (target) {
         return function (config, element) {
-            let order_id = config.order_id,
-                options = {
-                    type: 'popup',
-                    responsive: true,
-                    title: $.mage.__('Cancel Order'), // FZ-741: make modal title translatable
-                    buttons: [
-                        {
-                            text: $.mage.__('Close'),
-                            class: 'action-secondary action-dismiss close-modal-button',
+            const order_id = config.order_id;
+            const options = {
+                type: 'popup',
+                responsive: true,
+                title: $.mage.__('Cancel Order'), // FZ-741: make modal title translatable
+                buttons: [
+                    {
+                        text: $.mage.__('Close'),
+                        class: 'action-secondary action-dismiss close-modal-button',
 
-                            /** @inheritdoc */
-                            click: function () {
-                                this.closeModal();
-                            },
+                        /** @inheritdoc */
+                        click: function () {
+                            this.closeModal();
                         },
-                        {
-                            text: $.mage.__('Confirm'),
-                            class: 'action-primary action-accept cancel-order-button',
+                    },
+                    {
+                        text: $.mage.__('Confirm'),
+                        class: 'action-primary action-accept cancel-order-button',
 
-                            /** @inheritdoc */
-                            click: function () {
-                                let thisModal = this,
-                                    reason = $(
-                                        '#cancel-order-reason-' + order_id
-                                    )
-                                        .find(':selected')
-                                        .text(),
-                                    mutation = `
+                        /** @inheritdoc */
+                        click: function () {
+                            const thisModal = this;
+                            const reason = $('#cancel-order-reason-' + order_id)
+                                .find(':selected')
+                                .text();
+                            const mutation = `
 mutation cancelOrder($order_id: ID!, $reason: String!) {
   cancelOrder(input: {order_id: $order_id, reason: $reason}) {
     error
@@ -61,81 +59,77 @@ mutation cancelOrder($order_id: ID!, $reason: String!) {
   }
 }`;
 
-                                $.ajax({
-                                    global: false,
-                                    type: 'POST',
-                                    url: `${config.url}graphql`,
-                                    contentType: 'application/json',
-                                    data: JSON.stringify({
-                                        query: mutation,
-                                        variables: {
-                                            order_id: btoa(config.order_id),
-                                            reason: reason,
-                                        },
-                                    }),
-                                    beforeSend: function () {
-                                        $('[data-container="body"]')
-                                            .addClass('ajax-loading')
-                                            .attr('aria-busy', true)
-                                            .trigger('processStart');
+                            $.ajax({
+                                global: false,
+                                type: 'POST',
+                                url: `${config.url}graphql`,
+                                contentType: 'application/json',
+                                data: JSON.stringify({
+                                    query: mutation,
+                                    variables: {
+                                        order_id: btoa(config.order_id),
+                                        reason: reason,
                                     },
-                                    complete: function (response) {
-                                        $('[data-container="body"]')
-                                            .removeClass('ajax-loading')
-                                            .attr('aria-busy', false)
-                                            .trigger('processStop');
+                                }),
+                                beforeSend: function () {
+                                    $('[data-container="body"]')
+                                        .addClass('ajax-loading')
+                                        .attr('aria-busy', true)
+                                        .trigger('processStart');
+                                },
+                                complete: function (response) {
+                                    $('[data-container="body"]')
+                                        .removeClass('ajax-loading')
+                                        .attr('aria-busy', false)
+                                        .trigger('processStop');
 
-                                        if (
-                                            response.responseJSON.data
-                                                .cancelOrder.error !== null
-                                        ) {
-                                            customerData.set('messages', {
-                                                messages: [
-                                                    {
-                                                        text: $.mage.__(
-                                                            response
-                                                                .responseJSON
-                                                                .data
-                                                                .cancelOrder
-                                                                .error
-                                                        ),
-                                                        type: 'error',
-                                                    },
-                                                ],
-                                                data_id: Math.floor(
-                                                    Date.now() / 1000
-                                                ),
-                                            });
-                                        } else {
-                                            $.mage.cookies.set(
-                                                'mage-messages',
-                                                JSON.stringify([
-                                                    {
-                                                        text: $.mage.__(
-                                                            response
-                                                                .responseJSON
-                                                                .data
-                                                                .cancelOrder
-                                                                .order.status
-                                                        ),
-                                                        type: 'success',
-                                                    },
-                                                ]),
+                                    if (
+                                        response.responseJSON.data.cancelOrder
+                                            .error !== null
+                                    ) {
+                                        customerData.set('messages', {
+                                            messages: [
                                                 {
-                                                    samesite: 'strict',
-                                                    domain: '',
-                                                }
-                                            );
-                                            location.reload();
-                                        }
-                                    },
-                                }).always(function () {
-                                    thisModal.closeModal(true);
-                                });
-                            },
+                                                    text: $.mage.__(
+                                                        response.responseJSON
+                                                            .data.cancelOrder
+                                                            .error
+                                                    ),
+                                                    type: 'error',
+                                                },
+                                            ],
+                                            data_id: Math.floor(
+                                                Date.now() / 1000
+                                            ),
+                                        });
+                                    } else {
+                                        $.mage.cookies.set(
+                                            'mage-messages',
+                                            JSON.stringify([
+                                                {
+                                                    text: $.mage.__(
+                                                        response.responseJSON
+                                                            .data.cancelOrder
+                                                            .order.status
+                                                    ),
+                                                    type: 'success',
+                                                },
+                                            ]),
+                                            {
+                                                samesite: 'strict',
+                                                domain: '',
+                                            }
+                                        );
+                                        location.reload();
+                                    }
+                                },
+                            }).always(function () {
+                                thisModal.closeModal(true);
+                            });
                         },
-                    ],
-                };
+                    },
+                ],
+            };
 
             $(element).on('click', function () {
                 $('#cancel-order-modal-' + order_id).modal('openModal');

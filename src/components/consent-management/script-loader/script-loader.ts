@@ -322,6 +322,7 @@ export default class ConsentManagedScriptLoader {
             // TODO: Change single entries to object
             window.localStorage.setItem(itemName, consentStatus.toString());
         } catch (error) {
+            // tslint:disable-next-line:no-console
             console.error(
                 `${serviceName}: We could not save the value of the consent`
             );

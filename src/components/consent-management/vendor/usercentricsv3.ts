@@ -1,3 +1,9 @@
+declare global {
+    interface Window {
+        __ucCmp?: any;
+    }
+}
+
 const usercentrics = {
     /**
      * Check consent status for Usercentrics
@@ -6,11 +12,11 @@ const usercentrics = {
      */
     checkConsent: async (serviceName: string) => {
         try {
-            if (window['__ucCmp']) {
-                const isInitialized = await window['__ucCmp'].isInitialized();
+            if (window.__ucCmp) {
+                const isInitialized = await window.__ucCmp.isInitialized();
 
                 if (isInitialized) {
-                    const data = await window['__ucCmp'].getConsentDetails();
+                    const data = await window.__ucCmp.getConsentDetails();
                     const service = Object.values(data?.services ?? []).find(service => service.name === serviceName);
                     return service ? service.consent.given : false;
                 } else {
@@ -20,6 +26,7 @@ const usercentrics = {
                 return false;
             }
         } catch (error) {
+            // tslint:disable-next-line:no-console
             console.error("An error occurred while checking consent:", error);
             return false;
         }
@@ -40,7 +47,7 @@ const usercentrics = {
      */
     attachChangeEvent: (callback: () => void) => {
         window.addEventListener('UC_UI_CMP_EVENT', (e) => {
-            if (['ACCEPT_ALL', 'DENY_ALL', 'SAVE'].includes(e['detail']['type'])) {
+            if (['ACCEPT_ALL', 'DENY_ALL', 'SAVE'].includes((e as CustomEvent).detail.type)) {
                 callback();
             }
         });

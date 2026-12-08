@@ -241,6 +241,7 @@ export default class StoreLocator {
                 this.showConsentInfo();
             }
         } catch (error) {
+            // tslint:disable-next-line:no-console
             console.error('Error loading Google Maps: ', error);
         }
     }

@@ -33,6 +33,7 @@ const cookiebot = {
     checkConsent: async (serviceName: string) => {
         const category = servicesMap[serviceName]
         if (!category) {
+            // tslint:disable-next-line:no-console
             console.warn(`Service "${serviceName}" is not defined in services map.`);
             return false;
         }
