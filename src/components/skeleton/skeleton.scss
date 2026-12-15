@@ -1,0 +1,79 @@
+@import 'config/variables';
+@import 'components/button/mixin';
+@import 'utils/skeleton';
+
+$skeleton_text-width: 12rem !default;
+$skeleton_text-height: 1.4rem !default;
+
+$skeleton_link-width: 8rem !default;
+$skeleton_link-height: 1.4rem !default;
+
+// Radio and checkbox
+$skeleton_choice-size: 1.4rem !default;
+$skeleton_choice-gap: 0.8rem !default;
+
+$skeleton_button-font-size: $button_font-size !default;
+$skeleton_button-height: calc(#{$button_line-height} + 1.5em + 2px) !default;
+
+@keyframes skeleton-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: $skeleton_animation-min-opacity;
+    }
+}
+
+.#{$ns}skeleton {
+    @include skeleton();
+
+    display: block;
+
+    &--text,
+    &--link,
+    &--radio,
+    &--checkbox {
+        display: inline-block;
+        vertical-align: middle;
+    }
+
+    &--text {
+        height: $skeleton_text-height;
+        width: $skeleton_text-width;
+    }
+
+    &--link {
+        height: $skeleton_link-height;
+        width: $skeleton_link-width;
+    }
+
+    &--radio,
+    &--checkbox {
+        flex-shrink: 0;
+        height: $skeleton_choice-size;
+        margin-right: $skeleton_choice-gap;
+        width: $skeleton_choice-size;
+    }
+
+    &--radio {
+        border-radius: 50%;
+    }
+
+    &--button {
+        font-size: $skeleton_button-font-size;
+        height: $skeleton_button-height;
+        pointer-events: none;
+        width: 100%;
+    }
+
+    &--image {
+        flex-shrink: 0;
+    }
+
+    &--mask,
+    &--mask:disabled {
+        @include skeleton-mask();
+    }
+}
