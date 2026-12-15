@@ -1,0 +1,108 @@
+@import 'config/variables';
+@import 'vendors/include-media';
+@import 'utils/visually-hidden';
+
+$placeholder_login-button-width: 15rem !default;
+$placeholder_login-link-width: 12rem !default;
+$placeholder_login-choice-min-height: 2.4rem !default;
+$placeholder_shipping-method-skeleton-width: 6rem !default;
+$placeholder_billing-checkbox-gap: 0.3rem !default;
+
+body.#{$ns}checkout--prerendered > .loading-mask {
+    display: none !important;
+}
+
+.#{$ns}checkout--prerendered > #checkout-loader {
+    @include visually-hidden;
+}
+
+.#{$ns}checkout--prerendered {
+    > .#{$ns}checkout__progress-bar,
+    > .opc-wrapper,
+    > .opc-estimated-wrapper,
+    > .#{$ns}checkout__sidebar {
+        display: none !important;
+    }
+}
+
+.#{$ns}checkout .#{$ns}checkout--prerendered {
+    margin-bottom: 0;
+}
+
+// Fallback for browsers without the inert attribute
+[data-checkout-placeholder] {
+    pointer-events: none;
+}
+
+.#{$ns}checkout-placeholder {
+    &[hidden] {
+        display: none !important;
+    }
+
+    &__sidebar-inner {
+        display: flex;
+        flex-direction: column;
+
+        .opc-block-shipping-information {
+            @include media('>=tablet') {
+                order: 10;
+            }
+        }
+    }
+
+    .shipping-address-items .action,
+    .action-show-popup {
+        display: inline-block;
+    }
+
+    .table-checkout-shipping-method {
+        .col {
+            vertical-align: middle;
+        }
+
+        .#{$ns}skeleton--text {
+            width: $placeholder_shipping-method-skeleton-width;
+        }
+    }
+
+    .billing-address-same-as-shipping-block .#{$ns}skeleton--checkbox {
+        margin-right: $placeholder_billing-checkbox-gap;
+    }
+
+    .opc-summary-wrapper {
+        @include media('<tablet') {
+            display: none;
+        }
+    }
+}
+
+.#{$ns}login-or-guest-placeholder {
+    .actions-toolbar .primary,
+    .actions-toolbar .secondary {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .#{$ns}skeleton--button {
+        max-width: $placeholder_login-button-width;
+        width: 100%;
+    }
+
+    .#{$ns}skeleton--link {
+        margin-top: 1rem;
+        max-width: $placeholder_login-link-width;
+        width: 100%;
+    }
+
+    .block-customer-login .#{$ns}skeleton--button {
+        margin-top: 1rem;
+    }
+
+    .field .label {
+        margin-bottom: 0.5rem;
+    }
+}
+
+.#{$ns}login-or-guest .block-customer-login .field.choice {
+    min-height: $placeholder_login-choice-min-height;
+}
