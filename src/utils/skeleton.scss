@@ -1,0 +1,39 @@
+@import 'config/variables';
+
+$skeleton_background: $color_background-500 !default;
+$skeleton_border-radius: $border-radius_base !default;
+$skeleton_animation-duration: 1.2s !default;
+$skeleton_animation-min-opacity: 0.55 !default;
+
+@mixin skeleton() {
+    animation: skeleton-pulse $skeleton_animation-duration ease-in-out infinite;
+    background: $skeleton_background;
+    border-radius: $skeleton_border-radius;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+
+    @media (forced-colors: active) {
+        outline: 1px solid canvastext;
+    }
+}
+
+// For a real control (button, input), on top of skeleton()
+@mixin skeleton-mask() {
+    background: $skeleton_background !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    color: transparent !important;
+    opacity: 1;
+    pointer-events: none;
+
+    &::before,
+    &::after {
+        display: none !important;
+    }
+
+    span {
+        color: transparent !important;
+    }
+}
