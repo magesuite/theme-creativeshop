@@ -1,3 +1,8 @@
+/**
+ * TODO - theme-creativeshop v23:
+ * - remove GraphQL endpoint and logic
+ * - switch to MageSuite_StoreLocator 2.x
+ */
 import * as $ from 'jquery';
 import 'mage/translate';
 
@@ -40,6 +45,11 @@ export interface Coordinates {
     lng: number;
 }
 
+export interface AddressLocation {
+    latitude: number | null;
+    longitude: number | null;
+}
+
 /**
  * Storelocator component provide a Google maps with markers for store subsidiaries. In the sidebar the is a list of shops that are currently visible on the map.
  * Clicking on marker displays and information popup with custom template.
@@ -49,9 +59,11 @@ export interface Coordinates {
  * To learn more about possible options take a look at defaults options -  `_options` field.
  *
  * When the StoreLocator class is initialized first a google map is initialized on DOM element with `store-locator-map` ID.
- * Then graphql to the backend in sent to fetch all stores and their details.
+ * Then a request to the backend is sent to fetch all stores and their details. The API is detected automatically:
+ * MageSuite_StoreLocator 2.x renders REST endpoint URLs in `data-pickup-locations-url` and `data-address-location-url` attributes, so REST API is used,
+ * MageSuite_StoreLocator 1.x renders no such attributes, so GraphQL API is used.
  * Also `_attachEvents` method is executed - this method attaches events not directly connected to the map. There is for example sidebar toggle, direction or breakpoints changes related events
- * When the request succeeds response.data.storePickupLocations.items are assigned to the class's `this.stores` array and `_initMap` method is executed.
+ * When the request succeeds returned items are assigned to the class's `this.stores` array and `_initMap` method is executed.
  *
  * `_initMap` method takes care of creating markers on the map and also tries to set user's location and zoom map to displays shop in the area.
  * It also populate left sidebar with stores boxes. When zoom is small only displays only limited number of stores and button show more - which displays all shops.
@@ -122,6 +134,9 @@ export default class StoreLocator {
             storelocatorItem: '[data-role="storelocator-item"]',
             storelocatorItemHoursTrigger: '[data-role="storelocator-hours-trigger"]',
             storelocatorSidebarClose: '[data-role="storelocator-sidebar-close"]',
+            storelocatorLoadError: '[data-role="storelocator-load-error"]',
+            storelocatorRetryButton: '[data-role="storelocator-retry-button"]',
+            storelocatorNoLocationMessage: '[data-role="storelocator-no-location-message"]',
         },
         clusterStyles: {
             // styles for clusters (circles that groups stores ans show their amount of there is no space to show all markers separately)
@@ -147,7 +162,7 @@ export default class StoreLocator {
             fax
             email
             url
-        `, // fields that graphql call to the backend requests
+        `, // fields requested from the backend (GraphQL selection set or REST `fields` parameter)
         consentInfo: {
             additionalClasses: 'cs-consent-management--googlemaps',
             text: $.mage.__(
@@ -160,6 +175,10 @@ export default class StoreLocator {
 
     protected _allItemsRendered: boolean = false; // initially we do not render all stores in the left sidebar even if all markers are visible on the map because of performance problems. However if user a requests more shops by clicking on the more button all stores are rendered and later are nor rerendered again but only filtered
     protected _basePath: string;
+    protected _pickupLocationsUrl: string;
+    protected _addressLocationUrl: string;
+    protected _addressSearchId: number = 0; // number of the latest address search, so responses of older searches are ignored
+    protected _storesLoaded: boolean = false; // until stores are loaded, an empty stores list must not be presented as an area without stores
 
     protected map: any;
     protected markers: any;
@@ -197,7 +216,12 @@ export default class StoreLocator {
         this._$itemsList = this._$element.find('.cs-store-locator__stores-list-inner');
 
         this._basePath = this._$element.attr('data-base-path');
+        this._pickupLocationsUrl = this._$element.attr('data-pickup-locations-url') ?? '';
+        this._addressLocationUrl = this._$element.attr('data-address-location-url') ?? '';
         this._consentRequired = window.googleApiConsentRequired;
+
+        // Resolve marker icon URLs from the template – they are needed by every pin, including the searched location pin
+        this._setMarkerIcons();
 
         this._sidebarWidth = this._$element.find('.cs-store-locator__sidebar')[0]?.offsetWidth ?? 0;
 
@@ -207,6 +231,13 @@ export default class StoreLocator {
             this._$element.addClass('loading');
             this.init();
         }
+    }
+
+    /**
+     * REST API is available when the template renders its endpoint URLs (MageSuite_StoreLocator 2.x), otherwise GraphQL API is used (MageSuite_StoreLocator 1.x).
+     */
+    public isRestApiAvailable(): boolean {
+        return Boolean(this._pickupLocationsUrl && this._addressLocationUrl);
     }
 
     /**
@@ -290,7 +321,7 @@ export default class StoreLocator {
         // Mount map
         this._mountMap();
 
-        // Send graphql request for stores and initialize map
+        // Send request for stores and initialize map
         this._prepareMap();
 
         // Attach events to elements that are not directly connected to the map
@@ -323,11 +354,86 @@ export default class StoreLocator {
     }
 
     /**
-     * Send graphql request for stores, hide loader and then initialize map
+     * Send request for stores, hide loader and then initialize map.
+     * If stores can not be loaded, show an error with a retry button instead of an empty stores list.
      */
     public _prepareMap() {
-        // Send graphql request for stores
-        $.post({
+        this._$element.addClass('loading');
+
+        this.getPickupLocations()
+            .then((items: any[]) => {
+                this.stores = items
+                    .map((store: any) => ({
+                        ...store,
+                        latitude: parseFloat(store.latitude),
+                        longitude: parseFloat(store.longitude),
+                    }))
+                    .filter((store: any) => !isNaN(store.latitude) && !isNaN(store.longitude));
+
+                this._storesLoaded = true;
+                this._$element.find(this._options.selectors.storelocatorLoadError).remove();
+                this._initMap();
+            })
+            .catch(() => this.showStoresLoadError());
+    }
+
+    /**
+     * Show an error with a retry button when stores could not be loaded, so it is not mistaken for an area without stores.
+     * The error is rendered under the search input, which is visible at every breakpoint and is not re-rendered
+     * by the stores list, so the retry button stays available until stores are loaded.
+     * When a retry fails, the existing button is reused, so keyboard focus stays on it.
+     */
+    public showStoresLoadError(): void {
+        const $retryButton = this._$element.find(this._options.selectors.storelocatorRetryButton);
+
+        if ($retryButton.length) {
+            $retryButton.removeAttr('aria-disabled');
+        } else {
+            this._$searchForm.after(this.messageStoresLoadError());
+            this._$element
+                .find(this._options.selectors.storelocatorRetryButton)
+                .on('click', this.retryButtonClickHandler.bind(this));
+        }
+
+        this._$element.removeClass('loading');
+    }
+
+    /**
+     * Retry loading stores. The button stays in place and is only marked as busy, so it keeps keyboard focus
+     * if the retry fails. It is removed together with the error once stores are loaded.
+     */
+    protected retryButtonClickHandler(event: JQuery.ClickEvent): void {
+        const $retryButton = $(event.currentTarget);
+
+        if ($retryButton.attr('aria-disabled') === 'true') {
+            return;
+        }
+
+        $retryButton.attr('aria-disabled', 'true');
+        this._prepareMap();
+    }
+
+    /**
+     * Returns all stores from REST API (MageSuite_StoreLocator 2.x) or GraphQL API (MageSuite_StoreLocator 1.x).
+     * Both APIs return the same store fields, only the response envelope differs.
+     * A failed request or an invalid response (a GraphQL response with errors, a non-list REST response such as
+     * a maintenance page) is rejected, so it is not mistaken for an empty stores list.
+     */
+    public getPickupLocations(): JQuery.Promise<any[]> {
+        if (this.isRestApiAvailable()) {
+            const fields = this.getRestStoreDataFields();
+
+            return $.get(this._pickupLocationsUrl, fields ? { fields } : {}).then((response) => {
+                // Magento REST `fields` filter returns `null` instead of an empty list when there are no stores
+                if (response === null) {
+                    return [];
+                }
+
+                return Array.isArray(response) ? response : $.Deferred().reject(response).promise();
+            });
+        }
+
+        return $.post({
             url: this._basePath + 'graphql',
             data: JSON.stringify({
                 query: `{
@@ -339,19 +445,23 @@ export default class StoreLocator {
                   }`,
             }),
             contentType: 'application/json',
-        }).done((response) => {
-            if (response.data) {
-                this.stores = response.data.storePickupLocations.items
-                    .map((store: any) => ({
-                        ...store,
-                        latitude: parseFloat(store.latitude),
-                        longitude: parseFloat(store.longitude),
-                    }))
-                    .filter((store: any) => !isNaN(store.latitude) && !isNaN(store.longitude));
+        }).then((response) => {
+            const pickupLocations = response?.data?.storePickupLocations;
+
+            if (response?.errors?.length || !Array.isArray(pickupLocations?.items)) {
+                return $.Deferred().reject(response).promise();
             }
 
-            this._initMap();
+            return pickupLocations.items;
         });
+    }
+
+    /**
+     * Converts `storeData` option (GraphQL selection set) to the REST `fields` parameter,
+     * so REST API returns only the store fields that GraphQL query would request.
+     */
+    public getRestStoreDataFields(): string {
+        return (this._options.storeData ?? '').trim().split(/\s+/).filter(Boolean).join(',');
     }
 
     /**
@@ -365,17 +475,20 @@ export default class StoreLocator {
     public searchButtonClickHandler() {
         const query: string | number | string[] = this._$searchInput.val() ?? '';
 
+        const searchId = ++this._addressSearchId;
+
+        this._$element.find(this._options.selectors.storelocatorNoLocationMessage).remove();
         this._$searchForm.addClass('loading');
 
-        return this.getCoordinatesFromQuery(query as string).then((response) => {
-            if (
-                response.data.addressLocation &&
-                response.data.addressLocation.latitude &&
-                response.data.addressLocation.longitude
-            ) {
+        return this.getAddressLocation(query as string).then((addressLocation: AddressLocation) => {
+            if (searchId !== this._addressSearchId) {
+                return;
+            }
+
+            if (addressLocation.latitude && addressLocation.longitude) {
                 const coordinates: Coordinates = {
-                    lat: response.data.addressLocation.latitude,
-                    lng: response.data.addressLocation.longitude,
+                    lat: addressLocation.latitude,
+                    lng: addressLocation.longitude,
                 };
 
                 this.map.panTo(coordinates);
@@ -425,17 +538,24 @@ export default class StoreLocator {
                     gmpClickable: true,
                 });
             } else {
-                $('.cs-store-locator__empty-message--nolocation').remove();
+                this._$element.find(this._options.selectors.storelocatorNoLocationMessage).remove();
                 this._$itemsList.prepend(this.messageNoLocationFound);
 
                 if (window.breakpoint.current < window.breakpoint.laptop) {
                     this.openMobileStores();
                 }
 
-                $('.cs-store-locator__empty-message--nolocation').show();
+                this._$element.find(this._options.selectors.storelocatorNoLocationMessage).show();
 
                 setTimeout(() => {
-                    $('.cs-store-locator__empty-message--nolocation').slideUp().remove();
+                    if (searchId !== this._addressSearchId) {
+                        return;
+                    }
+
+                    this._$element
+                        .find(this._options.selectors.storelocatorNoLocationMessage)
+                        .slideUp()
+                        .remove();
                     if (window.breakpoint.current < window.breakpoint.laptop) {
                         this.closeMobileStores();
                     }
@@ -471,6 +591,17 @@ export default class StoreLocator {
     }
 
     /**
+     * Returns translated HTML message with a retry button shown when stores could not be loaded.
+     */
+    public messageStoresLoadError(): string {
+        return `<div class="cs-store-locator__empty-message cs-store-locator__empty-message--load-error" data-role="storelocator-load-error" role="alert"><p>${$.mage.__(
+            'Unfortunately we could not load the stores.'
+        )}</p><button type="button" class="cs-store-locator__retry-button" data-role="storelocator-retry-button">${$.mage.__(
+            'Try again'
+        )}</button></div>`;
+    }
+
+    /**
      * Returns translated HTML message with a "Show more stores" trigger shown when the store list is truncated.
      */
     public messageShowMoreStores(): string {
@@ -483,7 +614,7 @@ export default class StoreLocator {
      * Returns translated HTML message shown when the geocoder cannot resolve the searched location.
      */
     public messageNoLocationFound(): string {
-        return `<div class="cs-store-locator__empty-message cs-store-locator__empty-message--nolocation">${$.mage.__(
+        return `<div class="cs-store-locator__empty-message cs-store-locator__empty-message--nolocation" data-role="storelocator-no-location-message">${$.mage.__(
             'Unfortunately we were not able to find this location.'
         )}</div>`;
     }
@@ -520,7 +651,7 @@ export default class StoreLocator {
         );
         this._$itemsList[0].innerHTML = htmlItems.join('');
 
-        if (stores.length === 0) {
+        if (stores.length === 0 && this._storesLoaded) {
             this._$itemsList.append(this.messageNoStores);
         }
 
@@ -898,7 +1029,32 @@ export default class StoreLocator {
     }
 
     /**
-     * Returns coordinates based on given search query.
+     * Returns coordinates of given search query from REST API (MageSuite_StoreLocator 2.x) or GraphQL API (MageSuite_StoreLocator 1.x).
+     * A failed request resolves with empty coordinates, so it is handled as a location that was not found.
+     * The searched text is sent in the request body, so it is not logged in request URLs.
+     */
+    public getAddressLocation(query: string): JQuery.Promise<AddressLocation> {
+        const notFound: AddressLocation = { latitude: null, longitude: null };
+
+        if (this.isRestApiAvailable()) {
+            return $.post({
+                url: this._addressLocationUrl,
+                data: JSON.stringify({ query }),
+                contentType: 'application/json',
+            }).then(
+                (response) => response ?? notFound,
+                () => notFound
+            );
+        }
+
+        return this.getCoordinatesFromQuery(query).then(
+            (response) => response?.data?.addressLocation ?? notFound,
+            () => notFound
+        );
+    }
+
+    /**
+     * Returns raw GraphQL response with coordinates based on given search query.
      */
     public getCoordinatesFromQuery(query: string): any {
         return $.post({
@@ -1063,15 +1219,18 @@ export default class StoreLocator {
      * When we do not know user location stores from `stores` object are rendered limited by `limitOfShopsInitiallyDisplayed`
      * In every case `_attachMapListeners` method is executed that bounds `mapChangeHandler` and `zoomChangeHandler`.
      * mapChangeHandler is important method responsible for displaying in the sidebar only store that are currently visible on the map.
+     * If the user has already searched for a location (e.g. while stores could not be loaded), that location is kept instead of the browser geolocation.
      */
     protected async _initMap(): Promise<void> {
-        this._setMarkerIcons();
+        const userPosition: Promise<Coordinates | null> = this._userPosition
+            ? Promise.resolve(this._userPosition)
+            : (this.getGeolocation().catch(() => null) as Promise<Coordinates | null>);
 
         const [, coordinates] = await Promise.all([
             this._createMarkers().catch((error) => {
                 console.error('Failed to create markers:', error);
             }),
-            this.getGeolocation().catch(() => null) as Promise<Coordinates | null>,
+            userPosition,
         ]);
 
         this.setUserPositionAndPopulateDistance(this.stores, coordinates);
@@ -1160,6 +1319,7 @@ export default class StoreLocator {
 
     /**
      * Populate the map with markers based on `this.stores` array.
+     * Markers are created in batches from a snapshot of the stores, because an address search can re-sort `this.stores` in the meantime.
      * Initialize InfoWindow which displays popup with store details when a user clicks on a marker.
      * Listen to click event on markers to execute `markerClickHandler` to show popup with details.
      * Initialize cluster library.
@@ -1177,6 +1337,7 @@ export default class StoreLocator {
 
             this._infoWindow = new google.maps.InfoWindow({});
 
+            const stores = [...this.stores];
             const allMarkers: any[] = [];
             let index = 0;
 
@@ -1215,24 +1376,24 @@ export default class StoreLocator {
             };
 
             const processChunk = (deadline?: IdleDeadline) => {
-                while (index < this.stores.length) {
+                while (index < stores.length) {
                     if (deadline && deadline.timeRemaining() <= 0) {
                         requestIdleCallback(processChunk);
                         return;
                     }
-                    createMarker(this.stores[index]);
+                    createMarker(stores[index]);
                     index++;
                 }
                 finalize();
             };
 
             const processChunkFallback = () => {
-                const chunkEnd = Math.min(index + 200, this.stores.length);
+                const chunkEnd = Math.min(index + 200, stores.length);
                 while (index < chunkEnd) {
-                    createMarker(this.stores[index]);
+                    createMarker(stores[index]);
                     index++;
                 }
-                if (index < this.stores.length) {
+                if (index < stores.length) {
                     setTimeout(processChunkFallback, 0);
                 } else {
                     finalize();

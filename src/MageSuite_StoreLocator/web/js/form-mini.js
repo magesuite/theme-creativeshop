@@ -1,3 +1,8 @@
+/**
+ * TODO - theme-creativeshop v23:
+ * - remove GraphQL endpoint and logic
+ * - switch to MageSuite_StoreLocator 2.x
+ */
 define([
     'jquery',
     'underscore',
@@ -43,12 +48,17 @@ define([
         options: {
             searchListClass: 'cs-store-locator__search-list',
             searchListItemClass: 'cs-store-locator__search-item',
+            /** REST endpoint for address suggestions, passed by MageSuite_StoreLocator 2.x. When empty, GraphQL endpoint from `url` option is used (MageSuite_StoreLocator 1.x) */
+            restUrl: '',
         },
 
         _create: function () {
             this._super();
 
             var _this = this;
+
+            /** Number of the latest suggestions request, so responses of older requests are ignored */
+            this._suggestionsRequestId = 0;
 
             this.element.on('blur', function () {
                 setTimeout(function () {
@@ -68,12 +78,12 @@ define([
         },
 
         /**
-         * Executes when the value of the search input field changes. Executes a GET request
+         * Executes when the value of the search input field changes. Executes a POST request
          * to populate a suggestion list based on entered text. Handles click (select), hover,
          * and mouseout events on the populated suggestion list dropdown.
          *
          * Overriden to :
-         *  - get graphql response by post method
+         *  - get suggestions from REST API (MageSuite_StoreLocator 2.x) or GraphQL (MageSuite_StoreLocator 1.x), both by post method so typed addresses are not logged in request URLs
          *  - display custom dropdown html
          *
          * @private
@@ -91,23 +101,17 @@ define([
             );
             var value = this.element.val();
 
+            var requestId = ++this._suggestionsRequestId;
+
             this.submitBtn.disabled = isEmpty(value);
 
             if (value.length >= parseInt(this.options.minSearchLength, 10)) {
-                $.post({
-                    url: this.options.url,
-                    data: JSON.stringify({
-                        query:
-                            '{addressAutocomplete(query: "' + value + '", ) {items {description}}}',
-                    }),
-                    contentType: 'application/json',
-                }).done(function (response) {
-                    if (
-                        response.data.addressAutocomplete &&
-                        response.data.addressAutocomplete.items.length
-                    ) {
-                        var data = response.data.addressAutocomplete.items;
+                this._getSuggestions(value).done(function (data) {
+                    if (requestId !== _this._suggestionsRequestId) {
+                        return;
+                    }
 
+                    if (data.length) {
                         $.each(data, function (index, element) {
                             var html;
 
@@ -197,6 +201,46 @@ define([
                 _this.element.removeAttr('aria-activedescendant');
             }
         },
+        /**
+         * Returns address suggestions from REST API (MageSuite_StoreLocator 2.x) or GraphQL API (MageSuite_StoreLocator 1.x).
+         * Both APIs return the same items, only the response envelope differs. A failed request or a response that is not a list resolves with no items.
+         * The searched text is sent in the request body, so it is not logged in request URLs.
+         *
+         * @param {String} value - Searched text.
+         * @returns {jQuery.Promise}
+         */
+        _getSuggestions: function (value) {
+            if (this.options.restUrl) {
+                return $.post({
+                    url: this.options.restUrl,
+                    data: JSON.stringify({ query: value }),
+                    contentType: 'application/json',
+                }).then(
+                    (response) => (Array.isArray(response) ? response : []),
+                    () => []
+                );
+            }
+
+            return $.post({
+                url: this.options.url,
+                data: JSON.stringify({
+                    query: '{addressAutocomplete(query: "' + value + '", ) {items {description}}}',
+                }),
+                contentType: 'application/json',
+            }).then(
+                (response) => {
+                    var items =
+                        response &&
+                        response.data &&
+                        response.data.addressAutocomplete &&
+                        response.data.addressAutocomplete.items;
+
+                    return Array.isArray(items) ? items : [];
+                },
+                () => []
+            );
+        },
+
         setActiveState: function (isActive) {
             this._super(isActive);
             /** The aria-expanded attribute is not allowed on the searchbox role */
